@@ -629,6 +629,21 @@ class StorageBackendBase(FeatureGateMixin, typing.Generic[BackendConfig]):
 
         run_plan(plan, console)
 
+    def rotate_key(
+        self,
+        deployment: Deployment,
+        backend_name: str,
+        console: Console,
+        key: str | None,
+    ) -> None:
+        """Rotate the credentials a backend uses to reach its storage.
+
+        Backends that support rotation should override this.
+        """
+        raise click.ClickException(
+            f"{self.display_name} backends do not support key rotation."
+        )
+
     def config_type(self) -> type[BackendConfig]:
         """Return the configuration class for this backend."""
         raise NotImplementedError("Subclasses must implement config_type")
