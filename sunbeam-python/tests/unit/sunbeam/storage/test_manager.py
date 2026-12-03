@@ -339,6 +339,47 @@ class TestStorageCLICommands:
 
         assert remove_command is not None
 
+    def _rotate_command(self, manager, mock_deployment):
+        group = Mock(spec=click.Group)
+        manager.register_cli_commands(group, mock_deployment)
+        for call in group.add_command.call_args_list:
+            if getattr(call[0][0], "name", None) == "rotate-key":
+                return call[0][0]
+        return None
+
+    def test_rotate_key_command_registered(self, manager, mock_deployment):
+        """Sunbeam storage rotate-key exists."""
+        assert self._rotate_command(manager, mock_deployment) is not None
+
+    def test_rotate_key_command_reads_key_file(
+        self, manager, mock_backend, mock_deployment, tmp_path
+    ):
+        """--key-file is read, stripped and passed to the backend."""
+        from click.testing import CliRunner
+
+        key_file = tmp_path / "key"
+        key_file.write_text("AQALkddqixexKhAA4pKqtQ++6hNVqD60z4vhyA==\n")
+        stored = Mock(type="test-backend")
+        service = Mock()
+        service.get_backend.return_value = stored
+        command = self._rotate_command(manager, mock_deployment)
+
+        with (
+            patch(
+                "sunbeam.storage.manager.StorageBackendService", return_value=service
+            ),
+            patch("sunbeam.storage.manager.JujuHelper"),
+        ):
+            result = CliRunner().invoke(
+                command, ["cinder-ceph-px", "--key-file", str(key_file)]
+            )
+
+        assert result.exit_code == 0, result.output
+        args = mock_backend.rotate_key.call_args.args
+        assert args[0] is mock_deployment
+        assert args[1] == "cinder-ceph-px"
+        assert args[3] == "AQALkddqixexKhAA4pKqtQ++6hNVqD60z4vhyA=="
+
     def test_show_backend_command(self, manager, mock_deployment):
         """Test the show command."""
         mock_storage_group = Mock(spec=click.Group)

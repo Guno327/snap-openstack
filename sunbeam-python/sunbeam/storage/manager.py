@@ -217,6 +217,48 @@ class StorageBackendManager:
                 console.print(f"[red]Error removing backend: {e}[/red]")
                 raise click.Abort()
 
+        @click.command(name="rotate-key")
+        @click.argument("backend_name", type=str)
+        @click.option(
+            "--key-file",
+            type=click.Path(exists=True, dir_okay=False, path_type=pathlib.Path),
+            help=(
+                "File holding the new key, for backends that hold their own key "
+                "in Sunbeam. Read from a file to keep it out of shell history."
+            ),
+        )
+        @click.pass_context
+        def rotate_backend_key(ctx, backend_name: str, key_file: pathlib.Path | None):
+            """Rotate the key of a storage backend."""
+            service = StorageBackendService(
+                deployment, JujuHelper(deployment.juju_controller)
+            )
+            try:
+                storage_backend = service.get_backend(backend_name)
+            except BackendNotFoundException:
+                console.print(
+                    f"[red]Error: Storage backend {backend_name!r} not found.[/red]"
+                )
+                raise click.Abort()
+            backend = self.backends().get(storage_backend.type)
+            if not backend:
+                console.print(
+                    f"[red]Error: storage backend type "
+                    f"{storage_backend.type!r} not recognized.[/red]"
+                )
+                raise click.Abort
+            key = key_file.read_text().strip() if key_file else None
+            try:
+                backend.rotate_key(deployment, backend_name, console, key)
+            except click.ClickException:
+                raise
+            except Exception as e:
+                console.print(f"[red]Error rotating key: {e!r}[/red]")
+                raise click.Abort()
+            console.print(
+                f"Rotated the key of {backend.display_name} backend {backend_name!r}"
+            )
+
         @click.command(name="show")
         @click.argument("backend_name", type=str)
         @click.pass_context
@@ -280,6 +322,7 @@ class StorageBackendManager:
         storage_group.add_command(show_backend)
         storage_group.add_command(options_group)
         storage_group.add_command(remove_backend)
+        storage_group.add_command(rotate_backend_key)
 
     def _display_backends_table(self, backends: list[StorageBackendInfo]) -> None:
         """Display backends in a formatted table."""

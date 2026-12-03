@@ -434,6 +434,13 @@ class TestStorageBackendBase(BaseStorageBackendTests):
                             mock_deployment, backend_name, mock_console
                         )
 
+    def test_rotate_key_not_supported_by_default(
+        self, backend, mock_deployment, mock_console
+    ):
+        """Backends without key rotation say so instead of doing nothing."""
+        with pytest.raises(click.ClickException):
+            backend.rotate_key(mock_deployment, "test-backend", mock_console, None)
+
     def test_build_terraform_vars(self, backend, mock_deployment, mock_manifest):
         """Test Terraform variables generation."""
         backend_name = "test-backend"
