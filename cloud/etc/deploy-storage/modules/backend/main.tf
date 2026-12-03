@@ -21,7 +21,10 @@ data "juju_application" "cinder-volume" {
   model_uuid = data.juju_model.model.uuid
 }
 
+# Backends without secret fields (e.g. external ceph) get no config secret:
+# the provider cannot create a secret with an empty value.
 resource "juju_secret" "secret" {
+  count      = length(var.secrets) > 0 ? 1 : 0
   model_uuid = data.juju_model.model.uuid
   name       = "${var.name}-config-secret"
   value = {
@@ -31,9 +34,21 @@ resource "juju_secret" "secret" {
 }
 
 resource "juju_access_secret" "secret-access" {
+  count        = length(juju_secret.secret)
   model_uuid   = data.juju_model.model.uuid
-  secret_id    = juju_secret.secret.secret_id
+  secret_id    = juju_secret.secret[0].secret_id
   applications = [juju_application.storage-backend.name]
+}
+
+# Deployed backends keep their secret under the new indexed address
+moved {
+  from = juju_secret.secret
+  to   = juju_secret.secret[0]
+}
+
+moved {
+  from = juju_access_secret.secret-access
+  to   = juju_access_secret.secret-access[0]
 }
 
 locals {
@@ -41,7 +56,7 @@ locals {
     { volume-backend-name = var.name },
     var.charm_config,
     # Only template secrets uris in charm config if they have a value
-    { for k, v in var.secrets : k => juju_secret.secret.secret_uri if can(var.charm_config[k]) }
+    { for k, v in var.secrets : k => juju_secret.secret[0].secret_uri if can(var.charm_config[k]) }
   )
 }
 
@@ -75,5 +90,23 @@ resource "juju_integration" "storage-backend-to-cinder-volume" {
   application {
     name     = data.juju_application.cinder-volume.name
     endpoint = "cinder-volume"
+  }
+}
+
+# Extra Integrations (e.g. ceph and ceph-access for ceph backends)
+resource "juju_integration" "extra" {
+  for_each   = var.integrations
+  model_uuid = data.juju_model.model.uuid
+
+  application {
+    name     = juju_application.storage-backend.name
+    endpoint = each.key
+  }
+
+  application {
+    name                = each.value.offer_url == null ? each.value.application : null
+    endpoint            = each.value.endpoint
+    offer_url           = each.value.offer_url
+    offering_controller = each.value.offering_controller
   }
 }
